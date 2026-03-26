@@ -7,21 +7,56 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <header class="topbar">
+    <header class="topbar" id="adminTopbar" hidden>
       <div class="topbar__inner">
         <div>
           <h1 class="topbar__title">QR Food - Admin</h1>
           <p class="topbar__subtitle">View orders placed from the menu page</p>
         </div>
-        <div class="status-pill">Orders: <span id="ordersCount">0</span></div>
+        <div class="adminTopbarRight">
+          <div class="status-pill">Orders: <span id="ordersCount">0</span></div>
+          <button id="logoutBtn" class="btn btn--ghost">Logout</button>
+        </div>
       </div>
     </header>
 
-    <main class="adminLayout">
+    <main id="adminLogin" class="adminLoginLayout">
+      <section class="adminLoginCard">
+        <p class="adminLoginBadge">Admin Access</p>
+        <h2 class="adminLoginTitle">Welcome back</h2>
+        <p class="adminLoginHint">Sign in to manage incoming orders.</p>
+
+        <label for="adminPasswordInput" class="fieldLabel">Password</label>
+        <input
+          id="adminPasswordInput"
+          class="input"
+          type="password"
+          placeholder="Enter admin password"
+          autocomplete="current-password"
+        />
+        <button id="adminLoginBtn" class="btn btn--primary adminLoginBtn">
+          Login
+        </button>
+        <div id="adminLoginMessage" class="adminLoginMessage" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <main id="adminPanel" class="adminLayout" hidden>
       <section class="adminCol">
         <div class="sectionHeader">
-          <h2>New Orders</h2>
-          <p class="sectionHeader__hint">Orders are stored in your browser’s localStorage.</p>
+          <h2>Orders Dashboard</h2>
+          <p class="sectionHeader__hint">Manage orders stored in Supabase.</p>
+        </div>
+
+        <div class="adminSummary">
+          <div class="summaryCard">
+            <div class="summaryLabel">Total Orders</div>
+            <div class="summaryValue" id="totalOrdersCount">0</div>
+          </div>
+          <div class="summaryCard summaryCard--primary">
+            <div class="summaryLabel">Showing</div>
+            <div class="summaryValue" id="shownOrdersCount">0</div>
+          </div>
         </div>
 
         <div class="adminActions">
@@ -31,10 +66,23 @@
           </button>
         </div>
 
+        <div class="adminSearchRow">
+          <label class="adminSearchLabel" for="ordersSearchInput">Search</label>
+          <input
+            id="ordersSearchInput"
+            class="adminSearchInput"
+            type="text"
+            placeholder="Type order id, item name, or notes..."
+            autocomplete="off"
+          />
+        </div>
+
         <div id="ordersList" class="ordersList" aria-live="polite"></div>
       </section>
     </main>
 
+    <!-- Supabase client (free) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="script.js"></script>
     <script>
       // Shared script.js will detect this page via element IDs and render orders.

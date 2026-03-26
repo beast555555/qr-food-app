@@ -336,6 +336,20 @@ body {
   color: rgba(174, 185, 222, 0.75);
 }
 
+.input {
+  width: 100%;
+  background: rgba(11, 18, 32, 0.35);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 10px;
+  margin-top: 6px;
+}
+
+.input::placeholder {
+  color: rgba(174, 185, 222, 0.75);
+}
+
 .cartActions {
   margin-top: 12px;
   display: grid;
@@ -361,6 +375,63 @@ body {
 }
 
 /* Admin page */
+.adminTopbarRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adminLoginLayout {
+  min-height: calc(100vh - 20px);
+  display: grid;
+  place-items: center;
+  padding: 20px 16px;
+}
+
+.adminLoginCard {
+  width: 100%;
+  max-width: 420px;
+  border: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(18, 28, 51, 0.85), rgba(11, 18, 32, 0.85));
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
+}
+
+.adminLoginBadge {
+  margin: 0;
+  display: inline-block;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #dbe7ff;
+  border: 1px solid rgba(79, 140, 255, 0.5);
+  border-radius: 999px;
+  background: rgba(79, 140, 255, 0.13);
+}
+
+.adminLoginTitle {
+  margin: 12px 0 0;
+  font-size: 24px;
+}
+
+.adminLoginHint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.adminLoginBtn {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.adminLoginMessage {
+  margin-top: 10px;
+  min-height: 20px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .adminLayout {
   max-width: 1100px;
   margin: 0 auto;
@@ -381,6 +452,69 @@ body {
   flex-wrap: wrap;
 }
 
+.adminSummary {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.summaryCard {
+  border: 1px solid var(--border);
+  background: rgba(11, 18, 32, 0.35);
+  border-radius: 14px;
+  padding: 12px;
+  min-height: 70px;
+  display: grid;
+  gap: 8px;
+}
+
+.summaryCard--primary {
+  background: rgba(79, 140, 255, 0.1);
+  border-color: rgba(79, 140, 255, 0.35);
+}
+
+.summaryLabel {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.summaryValue {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.2px;
+}
+
+.adminSearchRow {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.adminSearchLabel {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.adminSearchInput {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(11, 18, 32, 0.35);
+  color: var(--text);
+  outline: none;
+}
+
+.adminSearchInput:focus {
+  border-color: rgba(79, 140, 255, 0.6);
+  box-shadow: 0 0 0 3px rgba(79, 140, 255, 0.12);
+}
+
 .ordersList {
   margin-top: 12px;
   display: grid;
@@ -394,6 +528,12 @@ body {
   padding: 12px;
   display: grid;
   gap: 10px;
+  transition: transform 0.08s ease, border-color 0.12s ease;
+}
+
+.orderCard:hover {
+  transform: translateY(-1px);
+  border-color: rgba(79, 140, 255, 0.35);
 }
 
 .orderHead {
@@ -436,5 +576,15 @@ body {
   padding-top: 10px;
   color: var(--muted);
   font-size: 13px;
+}
+
+/* Responsive tweaks */
+@media (max-width: 420px) {
+  .adminSummary {
+    grid-template-columns: 1fr;
+  }
+  .adminSearchRow {
+    grid-template-columns: 1fr;
+  }
 }
 

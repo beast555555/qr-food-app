@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Admin - Orders</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar__inner">
+        <div>
+          <h1 class="topbar__title">QR Food - Admin</h1>
+          <p class="topbar__subtitle">View orders placed from the menu page</p>
+        </div>
+        <div class="status-pill">Orders: <span id="ordersCount">0</span></div>
+      </div>
+    </header>
+
+    <main class="adminLayout">
+      <section class="adminCol">
+        <div class="sectionHeader">
+          <h2>New Orders</h2>
+          <p class="sectionHeader__hint">Orders are stored in your browser’s localStorage.</p>
+        </div>
+
+        <div class="adminActions">
+          <button id="refreshBtn" class="btn btn--ghost">Refresh</button>
+          <button id="clearOrdersBtn" class="btn btn--danger">
+            Clear All Orders
+          </button>
+        </div>
+
+        <div id="ordersList" class="ordersList" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <script src="script.js"></script>
+    <script>
+      // Shared script.js will detect this page via element IDs and render orders.
+    </script>
+  </body>
+</html>

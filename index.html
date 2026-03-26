@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QR Food Ordering</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar__inner">
+        <div>
+          <h1 class="topbar__title">QR Food</h1>
+          <p class="topbar__subtitle">Scan and order from the menu</p>
+        </div>
+        <div class="status-pill" id="cartStatusPill">Cart: 0 items</div>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="menuCol">
+        <div class="sectionHeader">
+          <h2>Menu</h2>
+          <p class="sectionHeader__hint">Tap “Add” to build your cart.</p>
+        </div>
+
+        <div id="menu" class="menu"></div>
+      </section>
+
+      <aside class="cartCol">
+        <div class="sectionHeader">
+          <h2>Your Cart</h2>
+          <p class="sectionHeader__hint" id="cartHint">Add items to place an order.</p>
+        </div>
+
+        <ul id="cartItems" class="cartItems"></ul>
+
+        <div class="cartSummary">
+          <div class="row">
+            <span>Subtotal</span>
+            <span id="subtotalText">$0.00</span>
+          </div>
+          <div class="row">
+            <span>Tax</span>
+            <span id="taxText">$0.00</span>
+          </div>
+          <div class="row row--total">
+            <strong>Total</strong>
+            <strong id="totalText">$0.00</strong>
+          </div>
+        </div>
+
+        <label class="fieldLabel" for="customerNotes">Notes (optional)</label>
+        <textarea
+          id="customerNotes"
+          class="textarea"
+          placeholder="e.g., no onions, extra spicy..."
+          rows="3"
+        ></textarea>
+
+        <div class="cartActions">
+          <button id="placeOrderBtn" class="btn btn--primary" disabled>
+            Place Order
+          </button>
+          <button id="clearCartBtn" class="btn btn--ghost" disabled>
+            Clear Cart
+          </button>
+        </div>
+
+        <div id="orderResult" class="orderResult" role="status" aria-live="polite"></div>
+      </aside>
+    </main>
+
+    <script src="script.js"></script>
+  </body>
+</html>

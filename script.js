@@ -1,12 +1,99 @@
 /* Shared JS for both:
    - Customer page: menu + cart + place order
-   - Admin page: list orders from localStorage
+   - Admin page: list orders from Supabase (with realtime updates)
 */
 
 const STORAGE_KEYS = {
   cart: "qrfood_cart_v1",
   orders: "qrfood_orders_v1",
 };
+const ADMIN_PASSWORD = "1234";
+const ADMIN_SESSION_KEY = "qrfood_admin_logged_in_v1";
+
+// ============================
+// Supabase (CLIENT) CONFIG
+// ============================
+// Paste your project URL + anon key here.
+// Do NOT paste the service-role key (keep it secret).
+const SUPABASE_URL = "https://mojvmpuvpgbotuvvganz.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1vanZtcHV2cGdib3R1dnZnYW56Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ1MzM1MzYsImV4cCI6MjA5MDEwOTUzNn0.XDDmyjLMrLuBOdiVobmLmf1HCsBPvQZUhp59U42G6JI";
+
+let supabaseClient = null;
+let adminOrdersCache = [];
+let adminRealtimeStarted = false;
+let adminRealtimeChannel = null;
+let adminFetchInFlight = false;
+
+function getSupabaseClient() {
+  if (supabaseClient) return supabaseClient;
+  if (!window.supabase || !window.supabase.createClient) return null;
+  if (!SUPABASE_URL || SUPABASE_URL.includes("PASTE") || !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.includes("PASTE")) {
+    return null;
+  }
+
+  const { createClient } = window.supabase;
+  supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { persistSession: false },
+  });
+  return supabaseClient;
+}
+
+async function fetchOrdersFromSupabase() {
+  if (adminFetchInFlight) return;
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
+  adminFetchInFlight = true;
+
+  try {
+    let { data, error } = await supabase.from("orders").select("*");
+
+    // Optional ordering: if your table has `created_at`
+    if (!error) {
+      // Re-run with ordering if supported; if it fails, we keep the data as-is.
+      const ordered = await supabase
+        .from("orders")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (!ordered.error) {
+        data = ordered.data;
+        error = null;
+      }
+    }
+
+    if (error) {
+      console.error("Supabase fetch orders error:", error);
+      adminOrdersCache = [];
+    } else {
+      adminOrdersCache = Array.isArray(data) ? data : [];
+    }
+  } finally {
+    adminFetchInFlight = false;
+  }
+
+  renderOrders();
+}
+
+function startOrdersRealtime() {
+  if (adminRealtimeStarted) return;
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
+
+  adminRealtimeStarted = true;
+  adminRealtimeChannel = supabase
+    .channel("orders-realtime")
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "orders" },
+      (payload) => {
+        const newRow = payload && payload.new ? payload.new : null;
+        if (!newRow) return;
+        adminOrdersCache.unshift(newRow);
+        renderOrders();
+      }
+    )
+    .subscribe();
+}
 
 const MENU = [
   {
@@ -271,40 +358,72 @@ function clearCart() {
   saveCart({});
 }
 
-function placeOrder() {
+async function placeOrder() {
   const cart = loadCart();
   const totals = computeCartTotals(cart);
   if (totals.items.length <= 0) return;
+  const cartItemCount = totals.items.reduce((sum, it) => sum + (Number(it.qty) > 0 ? Number(it.qty) : 0), 0);
   const notesEl = document.getElementById("customerNotes");
   const notes = notesEl ? notesEl.value.trim() : "";
 
   const orderId = `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-  const order = {
-    id: orderId,
-    createdAt: new Date().toISOString(),
-    items: totals.items.map((it) => ({
-      itemId: it.itemId,
-      name: it.name,
-      qty: it.qty,
-      unitPriceCents: it.unitPriceCents,
-      lineTotalCents: it.lineTotalCents,
-    })),
-    subtotalCents: totals.subtotalCents,
-    taxCents: totals.taxCents,
-    totalCents: totals.totalCents,
-    customerNotes: notes,
-  };
+  const placeBtn = document.getElementById("placeOrderBtn");
+  const clearBtn = document.getElementById("clearCartBtn");
+  if (placeBtn) placeBtn.disabled = true;
+  if (clearBtn) clearBtn.disabled = true;
 
-  const orders = loadOrders();
-  orders.push(order);
-  saveOrders(orders);
+  const supabase = getSupabaseClient();
+  const orderItems = totals.items.map((it) => ({
+    itemId: it.itemId,
+    name: it.name,
+    qty: it.qty,
+    unitPriceCents: it.unitPriceCents,
+    lineTotalCents: it.lineTotalCents,
+  }));
+
+  if (!supabase) {
+    const result = document.getElementById("orderResult");
+    if (result) result.textContent = "Supabase is not configured. Paste your URL + anon key in script.js.";
+    if (placeBtn) placeBtn.disabled = false;
+    if (clearBtn) clearBtn.disabled = cartItemCount <= 0;
+    return;
+  }
+
+  try {
+    const { error } = await supabase
+      .from("orders")
+      .insert({
+        order_number: orderId,
+        items: orderItems,
+        subtotal_cents: totals.subtotalCents,
+        tax_cents: totals.taxCents,
+        total_cents: totals.totalCents,
+        customer_notes: notes || null,
+      });
+
+    if (error) {
+      console.error("Supabase insert error:", error);
+      const result = document.getElementById("orderResult");
+      if (result) result.textContent = "Could not place order. Check console for details.";
+      if (placeBtn) placeBtn.disabled = cartItemCount <= 0;
+      if (clearBtn) clearBtn.disabled = cartItemCount <= 0;
+      return;
+    }
+  } catch (e) {
+    console.error("Supabase insert exception:", e);
+    const result = document.getElementById("orderResult");
+    if (result) result.textContent = "Could not place order due to a network error.";
+    if (placeBtn) placeBtn.disabled = cartItemCount <= 0;
+    if (clearBtn) clearBtn.disabled = cartItemCount <= 0;
+    return;
+  }
 
   clearCart();
   renderCart();
 
   const result = document.getElementById("orderResult");
   if (result) {
-    result.textContent = `Order placed! Your order number is ${orderId}. (Refreshing your admin page will show it.)`;
+    result.textContent = `Order placed! Your order number is ${orderId}. Admin updates in real-time.`;
   }
 
   if (notesEl) notesEl.value = "";
@@ -570,20 +689,41 @@ function handleScanGateEvents() {
 function renderOrders() {
   const listRoot = document.getElementById("ordersList");
   if (!listRoot) return;
+  const totalOrdersCountEl = document.getElementById("totalOrdersCount");
+  const shownOrdersCountEl = document.getElementById("shownOrdersCount");
+  const ordersCountEl = document.getElementById("ordersCount");
 
-  const orders = loadOrders();
-  const ordersCount = document.getElementById("ordersCount");
-  if (ordersCount) ordersCount.textContent = String(orders.length);
+  const searchInput = document.getElementById("ordersSearchInput");
+  const query = searchInput ? String(searchInput.value || "").trim().toLowerCase() : "";
 
-  if (orders.length === 0) {
-    listRoot.innerHTML = `<div class="orderCard" style="color: var(--muted); border-style:dashed;">No orders yet.</div>`;
+  const base = Array.isArray(adminOrdersCache) ? adminOrdersCache : [];
+  const filtered = query
+    ? base.filter((order) => {
+        const orderNumber = String(order.order_number || order.id || "");
+        const notes = String(order.customer_notes || "");
+        if (orderNumber.toLowerCase().includes(query)) return true;
+        if (notes.toLowerCase().includes(query)) return true;
+        if (Array.isArray(order.items)) {
+          return order.items.some((it) => String(it.name || "").toLowerCase().includes(query));
+        }
+        return false;
+      })
+    : base;
+
+  if (ordersCountEl) ordersCountEl.textContent = String(base.length);
+  if (totalOrdersCountEl) totalOrdersCountEl.textContent = String(base.length);
+  if (shownOrdersCountEl) shownOrdersCountEl.textContent = String(filtered.length);
+
+  const isLoading = adminFetchInFlight && base.length === 0;
+  if (filtered.length === 0) {
+    const message = isLoading ? "Loading orders..." : query ? "No orders match your search." : "No orders yet.";
+    listRoot.innerHTML = `<div class="orderCard" style="color: var(--muted); border-style:dashed;">
+      ${escapeHtml(message)}
+    </div>`;
     return;
   }
 
-  // Show newest first
-  const sorted = orders.slice().sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-
-  listRoot.innerHTML = sorted
+  listRoot.innerHTML = filtered
     .map((order) => {
       const itemsHtml = order.items
         .map((it) => {
@@ -596,20 +736,23 @@ function renderOrders() {
         })
         .join("");
 
-      const notesHtml = order.customerNotes
+      const notesVal = order.customer_notes || order.customerNotes || "";
+      const notesHtml = notesVal
         ? `<div class="orderNotes">
-            <strong>Notes:</strong> ${escapeHtml(order.customerNotes)}
+            <strong>Notes:</strong> ${escapeHtml(notesVal)}
           </div>`
-        : "";
+        : `<div class="orderNotes" style="border-top-style:dashed; opacity: 0.9;">
+            <strong>Notes:</strong> <span style="color: var(--muted);">None</span>
+          </div>`;
 
       return `
         <div class="orderCard">
           <div class="orderHead">
             <div>
-              <div class="orderId">${escapeHtml(order.id)}</div>
-              <div class="orderTime">${formatDateTime(order.createdAt)}</div>
+              <div class="orderId">${escapeHtml(order.order_number || order.id)}</div>
+              <div class="orderTime">Placed: ${formatDateTime(order.created_at || order.createdAt)}</div>
             </div>
-            <div class="orderTotal">${centsToMoney(order.totalCents)}</div>
+            <div class="orderTotal">${centsToMoney(order.total_cents || order.totalCents)}</div>
           </div>
           <div class="orderItems">
             ${itemsHtml}
@@ -632,16 +775,43 @@ function escapeHtml(str) {
 
 function handleAdminEvents() {
   const refreshBtn = document.getElementById("refreshBtn");
-  if (refreshBtn) refreshBtn.addEventListener("click", () => renderOrders());
+  if (refreshBtn && !refreshBtn.dataset.bound) {
+    refreshBtn.dataset.bound = "1";
+    refreshBtn.addEventListener("click", () => {
+      fetchOrdersFromSupabase();
+    });
+  }
 
   const clearOrdersBtn = document.getElementById("clearOrdersBtn");
-  if (clearOrdersBtn) {
-    clearOrdersBtn.addEventListener("click", () => {
-      const ok = confirm("Clear all orders stored in this browser?");
+  if (clearOrdersBtn && !clearOrdersBtn.dataset.bound) {
+    clearOrdersBtn.dataset.bound = "1";
+    clearOrdersBtn.addEventListener("click", async () => {
+      const ok = confirm("Clear all orders stored in Supabase?");
       if (!ok) return;
-      localStorage.removeItem(STORAGE_KEYS.orders);
+
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        const result = document.getElementById("ordersList");
+        if (result) result.textContent = "Supabase is not configured.";
+        return;
+      }
+
+      const { error } = await supabase.from("orders").delete();
+      if (error) {
+        console.error("Supabase delete orders error:", error);
+        alert("Could not clear orders. Check console for details.");
+        return;
+      }
+
+      adminOrdersCache = [];
       renderOrders();
     });
+  }
+
+  const searchInput = document.getElementById("ordersSearchInput");
+  if (searchInput && !searchInput.dataset.bound) {
+    searchInput.dataset.bound = "1";
+    searchInput.addEventListener("input", () => renderOrders());
   }
 }
 
@@ -652,8 +822,82 @@ function initCustomerPage() {
 }
 
 function initAdminPage() {
-  renderOrders();
-  handleAdminEvents();
+  const loginRoot = document.getElementById("adminLogin");
+  const panelRoot = document.getElementById("adminPanel");
+  const topbar = document.getElementById("adminTopbar");
+  const loginBtn = document.getElementById("adminLoginBtn");
+  const passwordInput = document.getElementById("adminPasswordInput");
+  const loginMessage = document.getElementById("adminLoginMessage");
+  const logoutBtn = document.getElementById("logoutBtn");
+
+  if (!panelRoot) return;
+
+  let eventsBound = false;
+
+  const showAdminPanel = () => {
+    if (loginRoot) loginRoot.hidden = true;
+    if (panelRoot) panelRoot.hidden = false;
+    if (topbar) topbar.hidden = false;
+
+    if (!eventsBound) {
+      handleAdminEvents();
+      eventsBound = true;
+    }
+
+    // Sync once login is confirmed
+    fetchOrdersFromSupabase();
+    startOrdersRealtime();
+
+    // Render immediately (even before fetch finishes)
+    renderOrders();
+  };
+
+  const showLogin = () => {
+    if (loginRoot) loginRoot.hidden = false;
+    if (panelRoot) panelRoot.hidden = true;
+    if (topbar) topbar.hidden = true;
+  };
+
+  const isLoggedIn = sessionStorage.getItem(ADMIN_SESSION_KEY) === "1";
+  if (isLoggedIn) showAdminPanel();
+  else showLogin();
+
+  if (loginBtn) {
+    loginBtn.addEventListener("click", () => {
+      const value = passwordInput ? passwordInput.value : "";
+      if (value === ADMIN_PASSWORD) {
+        sessionStorage.setItem(ADMIN_SESSION_KEY, "1");
+        if (loginMessage) loginMessage.textContent = "Login successful.";
+        showAdminPanel();
+      } else if (loginMessage) {
+        loginMessage.textContent = "Wrong password. Please try again.";
+      }
+    });
+  }
+
+  if (passwordInput) {
+    passwordInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && loginBtn) loginBtn.click();
+    });
+  }
+
+  if (logoutBtn) {
+    logoutBtn.addEventListener("click", () => {
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      if (passwordInput) passwordInput.value = "";
+      if (loginMessage) loginMessage.textContent = "";
+
+      const supabase = getSupabaseClient();
+      if (supabase && adminRealtimeChannel) {
+        supabase.removeChannel(adminRealtimeChannel);
+      }
+      adminRealtimeChannel = null;
+      adminRealtimeStarted = false;
+      adminOrdersCache = [];
+
+      showLogin();
+    });
+  }
 }
 
 function init() {
